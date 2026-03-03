@@ -188,9 +188,12 @@ export default function CRTWindow() {
     else if (video) {
       video.addEventListener("canplay", startLoop, { once: true });
       video.addEventListener("loadedmetadata", startLoop, { once: true });
-      // fallback: start anyway after 1s in case events never fire
       setTimeout(startLoop, 1000);
     } else startLoop();
+
+    //  ISSUE :mobile autoplay policy: retry play() on first user gesture (https://developer.chrome.com/blog/autoplay-2?hl=fr)
+    const onFirstTouch = () => { video?.play().catch(() => {}); };
+    window.addEventListener("touchstart", onFirstTouch, { once: true, passive: true });
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (quitAnimRef.current !== null) return; // block all input during/after quit
@@ -307,6 +310,7 @@ export default function CRTWindow() {
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("touchstart", onFirstTouch);
       clearTimeout(resizeTimer);
       cancelAnimationFrame(animId);
     };
@@ -381,7 +385,7 @@ export default function CRTWindow() {
 
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#000", position: "relative", overflow: "hidden" }}>
-      <video ref={videoRef} src="/background.mp4" loop muted playsInline autoPlay preload="auto" style={{ display: "none" }} />
+      <video ref={videoRef} src="/background.mp4" loop muted playsInline autoPlay preload="auto" style={{ position: "absolute", width: "1px", height: "1px", opacity: 0, pointerEvents: "none" }} />
       <canvas ref={videoCanvasRef} style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", opacity: ready ? 1 : 0, transition: "opacity 0.3s ease" }} />
       <canvas ref={osCanvasRef} onMouseDown={onMouseDown} onMouseUp={onMouseUp} onMouseLeave={onMouseUp} onClick={onClick} onMouseMove={onMouseMove}
         style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", opacity: ready ? 1 : 0, transition: "opacity 0.3s ease", cursor: "pointer" }} />
