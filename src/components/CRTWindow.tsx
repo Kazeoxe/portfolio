@@ -118,7 +118,8 @@ export default function CRTWindow() {
           }
         }
 
-        // Video — always render
+        // video always render; retry play() if paused (mobile autoplay rejection)
+        if (video && video.paused) video.play().catch(() => {});
         renderVideoFrame(videoCanvas.width, videoCanvas.height, video, offscreenVideo);
         glVideo.bindTexture(glVideo.TEXTURE_2D, texVideo);
         glVideo.texImage2D(glVideo.TEXTURE_2D, 0, glVideo.RGBA, glVideo.RGBA, glVideo.UNSIGNED_BYTE, offscreenVideo);
@@ -190,10 +191,6 @@ export default function CRTWindow() {
       video.addEventListener("loadedmetadata", startLoop, { once: true });
       setTimeout(startLoop, 1000);
     } else startLoop();
-
-    //  ISSUE :mobile autoplay policy: retry play() on first user gesture (https://developer.chrome.com/blog/autoplay-2?hl=fr)
-    const onFirstTouch = () => { video?.play().catch(() => {}); };
-    window.addEventListener("touchstart", onFirstTouch, { once: true, passive: true });
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (quitAnimRef.current !== null) return; // block all input during/after quit
@@ -310,8 +307,7 @@ export default function CRTWindow() {
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("touchstart", onFirstTouch);
-      clearTimeout(resizeTimer);
+clearTimeout(resizeTimer);
       cancelAnimationFrame(animId);
     };
   }, []);
