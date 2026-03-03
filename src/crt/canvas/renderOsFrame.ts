@@ -83,7 +83,7 @@ export function renderOsFrame(
     drawPortfolioContent(ctx, osLayout, currentWindow === "portfolio" ? hitboxes : [], isMobile, hoveredDesktopItem ?? null, selectedDesktopIndex ?? -1);
     if (currentWindow === "readme") {
       drawReadmeContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, lang);
-    } else if (currentWindow === "diplome") {
+    } else if (currentWindow === "diplomes") {
       drawDiplomeContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, lang);
     } else if (currentWindow === "projects") {
       drawProjectsContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, lang);

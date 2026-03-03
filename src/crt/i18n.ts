@@ -35,7 +35,7 @@ const T: Record<LangKey, Record<string, string>> = {
 
     // Portfolio
     "readme": "README",
-    "diploma": "diplome",
+    "diploma": "diplomes",
     "projects": "projets",
     "contact": "contacter",
 
@@ -79,7 +79,7 @@ const T: Record<LangKey, Record<string, string>> = {
     "finger": "finger",
 
     "readme": "README",
-    "diploma": "diploma",
+    "diploma": "diplomes",
     "projects": "projects",
     "contact": "contact",
 
@@ -119,7 +119,7 @@ const T: Record<LangKey, Record<string, string>> = {
     "finger": "dedo",
 
     "readme": "README",
-    "diploma": "diploma",
+    "diploma": "diplomes",
     "projects": "proyectos",
     "contact": "contactar",
 

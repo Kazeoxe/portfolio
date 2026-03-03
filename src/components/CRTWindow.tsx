@@ -176,10 +176,21 @@ export default function CRTWindow() {
       render();
     };
 
-    const startLoop = () => { setReady(true); video?.play().catch(() => {}); setup(); };
-    if (video && video.readyState >= 2) startLoop();
-    else if (video) video.addEventListener("canplaythrough", startLoop, { once: true });
-    else startLoop();
+    let loopStarted = false;
+    const startLoop = () => {
+      if (loopStarted) return;
+      loopStarted = true;
+      setReady(true);
+      video?.play().catch(() => {});
+      setup();
+    };
+    if (video && video.readyState >= 1) startLoop();
+    else if (video) {
+      video.addEventListener("canplay", startLoop, { once: true });
+      video.addEventListener("loadedmetadata", startLoop, { once: true });
+      // fallback: start anyway after 1s in case events never fire
+      setTimeout(startLoop, 1000);
+    } else startLoop();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (quitAnimRef.current !== null) return; // block all input during/after quit
@@ -274,7 +285,7 @@ export default function CRTWindow() {
         }
 
         if (win === "portfolio") {
-          const items: WindowName[] = ["readme", "diplome", "projects", "contacter"];
+          const items: WindowName[] = ["readme", "diplomes", "projects", "contacter"];
           navigate(items[selectedDesktopIndexRef.current]);
         }
       }
@@ -283,7 +294,7 @@ export default function CRTWindow() {
         e.preventDefault();
         if (win === "options")  navigate("main");
         if (win === "portfolio") navigate("main");
-        if (win === "readme" || win === "diplome" || win === "projects" || win === "contacter") {
+        if (win === "readme" || win === "diplomes" || win === "projects" || win === "contacter") {
           navigate("portfolio");
         }
       }
@@ -370,7 +381,7 @@ export default function CRTWindow() {
 
   return (
     <div style={{ width: "100vw", height: "100vh", background: "#000", position: "relative", overflow: "hidden" }}>
-      <video ref={videoRef} src="/background.mp4" loop muted playsInline autoPlay style={{ display: "none" }} />
+      <video ref={videoRef} src="/background.mp4" loop muted playsInline autoPlay preload="auto" style={{ display: "none" }} />
       <canvas ref={videoCanvasRef} style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", opacity: ready ? 1 : 0, transition: "opacity 0.3s ease" }} />
       <canvas ref={osCanvasRef} onMouseDown={onMouseDown} onMouseUp={onMouseUp} onMouseLeave={onMouseUp} onClick={onClick} onMouseMove={onMouseMove}
         style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", opacity: ready ? 1 : 0, transition: "opacity 0.3s ease", cursor: "pointer" }} />

@@ -26,7 +26,7 @@ export function drawDiplomeContent(
   const subX = px + (pw - subW) / 2;
   const subY = py + ph * 0.03;
 
-  const subLayout = openSubWindow(ctx, { x: subX, y: subY, w: subW, h: subH, title: "diplome.exe", mobileFactor }, hitboxes);
+  const subLayout = openSubWindow(ctx, { x: subX, y: subY, w: subW, h: subH, title: "diplomes.exe", mobileFactor }, hitboxes);
 
   const { contentX, contentY, contentWidth } = subLayout;
   const color    = UI_COLOR;

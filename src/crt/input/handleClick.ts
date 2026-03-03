@@ -17,7 +17,7 @@ export function handleClick(
 
   // Navigation — desktop executables
   if (hb.action === "open:readme")    navigate("readme");
-  if (hb.action === "open:diplome")   navigate("diplome");
+  if (hb.action === "open:diplomes")   navigate("diplomes");
   if (hb.action === "open:projects")  navigate("projects");
   if (hb.action === "open:contacter") navigate("contacter");
 

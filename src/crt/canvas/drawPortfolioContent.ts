@@ -3,7 +3,7 @@ import { UI_COLOR } from "../constants";
 
 export const DESKTOP_ITEMS = [
   { name: "README",    ext: ".md",  col: 1, row: 1, action: "open:readme",    icon: "/icons/readme.svg"  },
-  { name: "diplome",   ext: ".exe", col: 2, row: 1, action: "open:diplome",   icon: "/icons/diploma.svg" },
+  { name: "diplomes",   ext: ".exe", col: 2, row: 1, action: "open:diplomes",   icon: "/icons/diploma.svg" },
   { name: "projects",  ext: ".old", col: 3, row: 3, action: "open:projects",  icon: "/icons/old.svg"     },
   { name: "contacter", ext: ".moi", col: 1, row: 4, action: "open:contacter", icon: "/icons/mail.svg"    },
 ];
