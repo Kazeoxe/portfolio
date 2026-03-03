@@ -1,0 +1,9 @@
+export const BARREL_STRENGTH = 0.25;
+export const BARREL_ASYMMETRY = 1.9;
+export const OVERSCAN_VIDEO = 1.2;
+export const OVERSCAN_OS = 1.08;
+export const UI_COLOR = "#fffffff5";
+export const UI_BG_FILTER = "rgba(0, 0, 0, 0.85)";
+export const FONT_SIZE= 0.016;
+export const FONT_SIZE_MOBILE = 0.038;//ismobile readme have a custom font size base on this
+export const CONTACT_TO = "lunion.sam@gmail.com";
