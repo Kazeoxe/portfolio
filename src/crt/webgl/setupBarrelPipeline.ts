@@ -1,11 +1,18 @@
 import { VERT, FRAG } from "../shaders";
 import { compileShader } from "./compileShader";
 
+export type BarrelPipeline = {
+  gl: WebGLRenderingContext;
+  tex: WebGLTexture;
+  strengthLoc: WebGLUniformLocation | null;
+  dispose: () => void;
+};
+
 export function setupBarrelPipeline(
   canvas: HTMLCanvasElement,
   strength: number,
   transparentBg: boolean,
-): { gl: WebGLRenderingContext; tex: WebGLTexture; strengthLoc: WebGLUniformLocation | null } | null {
+): BarrelPipeline | null {
   const gl = canvas.getContext("webgl", {
     antialias: false,
     preserveDrawingBuffer: true,
@@ -69,5 +76,17 @@ export function setupBarrelPipeline(
   gl.uniform1f(gl.getUniformLocation(prog, "u_transparent_bg"), transparentBg ? 1.0 : 0.0);
 
   const strengthLoc = gl.getUniformLocation(prog, "u_strength");
-  return { gl, tex, strengthLoc };
+
+  // Libere les ressources GPU de cette pipeline (appele avant re-creation au resize
+  // et au demontage) pour eviter d'accumuler programmes/buffers/textures sur le contexte.
+  const dispose = () => {
+    gl.deleteTexture(tex);
+    gl.deleteBuffer(posBuf);
+    gl.deleteBuffer(texBuf);
+    gl.deleteProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+  };
+
+  return { gl, tex, strengthLoc, dispose };
 }

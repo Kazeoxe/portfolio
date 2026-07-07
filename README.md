@@ -1,6 +1,4 @@
-# yo, j'ai enfin rework mon portfolio
 
-Un portfolio qui simule un vieux OS CRT. Tout l'UI est dessiné sur canvas — pas de composants HTML, pas de lib UI. Le fond passe dans un shader WebGL pour l'effet de distorsion barrel.
 
 ## Comment ça marche
 

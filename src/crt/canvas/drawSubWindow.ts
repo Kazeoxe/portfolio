@@ -16,11 +16,11 @@ export function openSubWindow(
   config: SubWindowConfig,
   hitboxes: HitBox[],
 ): FrameLayout {
-  ctx.fillStyle = UI_BG_FILTER;
-  ctx.fillRect(config.x, config.y, config.w, config.h);
+  // Le fond est rempli par drawWindowFrame, avec le meme trace arrondi que la bordure
+  // -> il epouse precisement la bordure blanche, sans depasser.
   return drawWindowFrame(
     ctx,
-    { x: config.x, y: config.y, width: config.w, height: config.h, title: config.title, closeAction: "close:subwindow", versionText: null, mobileFactor: config.mobileFactor },
+    { x: config.x, y: config.y, width: config.w, height: config.h, title: config.title, closeAction: "close:subwindow", versionText: null, mobileFactor: config.mobileFactor, bgFill: UI_BG_FILTER },
     hitboxes,
     UI_COLOR,
   );

@@ -1,7 +1,8 @@
 import type { HitBox, Options, WindowName } from "../types";
 import { type LangKey } from "../i18n";
-import { UI_COLOR } from "../constants";
+import { UI_COLOR, OS_VERSION } from "../constants";
 import { drawWindowFrame } from "./drawWindowFrame";
+import { drawBootContent, type BootState } from "./drawBootContent";
 import { drawMainContent } from "./drawMainContent";
 import { drawOptionsContent } from "./drawOptionsContent";
 import { drawPortfolioContent } from "./drawPortfolioContent";
@@ -46,6 +47,10 @@ export function renderOsFrame(
   frameCount?: number,
   hoveredDesktopItem?: string | null,
   selectedDesktopIndex?: number,
+  boot?: BootState | null,
+  videoReady?: boolean,
+  selectedProjectIndex?: number,
+  openProjectId?: string | null,
 ): HTMLCanvasElement {
   const c = offscreenCanvas || document.createElement("canvas");
   c.width = w;
@@ -59,6 +64,12 @@ export function renderOsFrame(
   const mobileFactor = isMobile ? 1.9 : 1.0;
   applyGlow(ctx, UI_COLOR, opts.glow);
 
+  if (currentWindow === "boot") {
+    if (boot) drawBootContent(ctx, w, h, boot, videoReady ?? false, isMobile);
+    if (opts.scanlines) applyScanlines(ctx, w, h);
+    return c;
+  }
+
   const frame = computeFrameRect(w, h, isMobile);
   const isPortfolioGroup = currentWindow !== "main" && currentWindow !== "options";
   const osLayout = drawWindowFrame(
@@ -68,7 +79,7 @@ export function renderOsFrame(
       width: frame.w, height: frame.h,
       title: isPortfolioGroup ? "portfolio" : "sam_OS",
       closeAction: isPortfolioGroup ? "close_portfolio" : null,
-      versionText: "v0.12c",
+      versionText: OS_VERSION,
       mobileFactor,
     },
     hitboxes,
@@ -80,15 +91,15 @@ export function renderOsFrame(
   } else if (currentWindow === "options") {
     drawOptionsContent(ctx, osLayout, hitboxes, selectedOptionsIndex, opts, mobileFactor, isMobile, lang);
   } else if (isPortfolioGroup) {
-    drawPortfolioContent(ctx, osLayout, currentWindow === "portfolio" ? hitboxes : [], isMobile, hoveredDesktopItem ?? null, selectedDesktopIndex ?? -1);
+    drawPortfolioContent(ctx, osLayout, currentWindow === "portfolio" ? hitboxes : [], isMobile, hoveredDesktopItem ?? null, selectedDesktopIndex ?? -1, frameCount ?? 0);
     if (currentWindow === "readme") {
       drawReadmeContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, lang);
     } else if (currentWindow === "diplomes") {
       drawDiplomeContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, lang);
     } else if (currentWindow === "projects") {
-      drawProjectsContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, lang);
+      drawProjectsContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, lang, selectedProjectIndex ?? 0, openProjectId ?? null);
     } else if (currentWindow === "contacter") {
-      const form: ContactForm = contactForm ?? { object: "", message: "", activeField: null };
+      const form: ContactForm = contactForm ?? { from: "", object: "", message: "", activeField: null, caret: 0, error: null, sentAt: null, copied: false };
       drawContacterContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, form, frameCount ?? 0, lang);
     }
   }

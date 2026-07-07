@@ -1,31 +1,41 @@
 import { useEffect, useRef, useState } from "react";
 import type { HitBox, Options, WindowName } from "../crt/types";
-import { OVERSCAN_VIDEO, OVERSCAN_OS, BARREL_STRENGTH, CONTACT_TO } from "../crt/constants";
+import { OVERSCAN_VIDEO, OVERSCAN_OS, BARREL_STRENGTH, CONTACT_TO, DEFAULT_VOLUME } from "../crt/constants";
 import { LANGUAGES, type LangKey } from "../crt/i18n";
-import type { ContactForm } from "../crt/canvas/drawContacterContent";
-import { DESKTOP_ITEMS } from "../crt/canvas/drawPortfolioContent";
+import type { ContactForm, ContactField } from "../crt/canvas/drawContacterContent";
+import { isEmailValid, MAX_MESSAGE } from "../crt/canvas/drawContacterContent";
+import { DESKTOP_ITEMS, preloadIcons } from "../crt/canvas/drawPortfolioContent";
 import { renderOsFrame } from "../crt/canvas/renderOsFrame";
-import { setupBarrelPipeline } from "../crt/webgl/setupBarrelPipeline";
+import { setupBarrelPipeline, type BarrelPipeline } from "../crt/webgl/setupBarrelPipeline";
 import { renderVideoFrame } from "../crt/webgl/renderVideoFrame";
 import { barrelSourceCoords } from "../crt/input/barrelSourceCoords";
 import { findHitBox } from "../crt/input/findHitBox";
 import { handleClick } from "../crt/input/handleClick";
 import { handleHover } from "../crt/input/handleHover";
 import { navigateGrid } from "../crt/input/navigateGrid";
+import type { BootState } from "../crt/canvas/drawBootContent";
+import { audio } from "../crt/audio/audioEngine";
+import { loadPersisted, savePersisted } from "../crt/storage";
+import { PROJECTS_SORTED } from "../crt/data/projects";
+import { drawScreensaver, makeScreensaverState } from "../crt/canvas/drawScreensaver";
 
 const QUIT_SQUISH_MS  = 350;
 const QUIT_COLLAPSE_MS = 180;
+const POWER_ON_MS = 450;
+const POST_BEEP_AT = 120;
+const SCREENSAVER_MS = 30_000; // 30 s d'inactivite -> ecran de veille horloge
 
 export default function CRTWindow() {
   const videoCanvasRef = useRef<HTMLCanvasElement>(null);
   const osCanvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [ready, setReady] = useState(false);
+  const [persisted] = useState(loadPersisted);
 
-  const currentWindowRef = useRef<WindowName>("main");
-  const [, setCurrentWindow] = useState<WindowName>("main");
+  const currentWindowRef = useRef<WindowName>("boot");
+  const [, setCurrentWindow] = useState<WindowName>("boot");
 
-  const langRef = useRef<LangKey>("fr");
+  const langRef = useRef<LangKey>(persisted?.lang ?? "fr");
   const cycleLang = () => {
     const keys = LANGUAGES.map(l => l.key);
     const idx = keys.indexOf(langRef.current);
@@ -36,20 +46,34 @@ export default function CRTWindow() {
   const selectedMenuIndexRef = useRef<number>(0);
   const selectedOptionsIndexRef = useRef<number>(-1);
   const optionsRef = useRef<Options>({
-    masterVolume: 0,
+    masterVolume: persisted?.options?.masterVolume ?? DEFAULT_VOLUME,
     fullscreen: false,
-    crtEffect: true,
-    glow: true,
-    scanlines: true,
+    crtEffect: persisted?.options?.crtEffect ?? true,
+    glow: persisted?.options?.glow ?? true,
+    scanlines: persisted?.options?.scanlines ?? true,
   });
   const draggingSliderRef = useRef<HitBox | null>(null);
-  const contactFormRef = useRef<ContactForm>({ object: "", message: "", activeField: null });
+  const contactFormRef = useRef<ContactForm>({ from: "", object: "", message: "", activeField: null, caret: 0, error: null, sentAt: null, copied: false });
+  const fromInputRef = useRef<HTMLInputElement>(null);
+  const objectInputRef = useRef<HTMLInputElement>(null);
+  const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const hoveredDesktopItemRef = useRef<string | null>(null);
   const isMobileRef = useRef(false);
   const selectedDesktopIndexRef = useRef(0);
+  const selectedProjectIndexRef = useRef(0);
+  const openProjectIdRef = useRef<string | null>(null);
   const flashRef    = useRef<HTMLDivElement>(null);
   // null = normal  |  >0 = animating (performance.now() start)  |  -1 = done
   const quitAnimRef = useRef<number | null>(null);
+  // null = terminé  |  >0 = allumage CRT en cours (performance.now() start)
+  const powerOnRef = useRef<number | null>(null);
+  const bootRef = useRef<BootState>({ start: 0, skipRequested: false, finished: false, postPlayed: false });
+  const lastHoverActionRef = useRef<string | null>(null);
+  const lastSavedRef = useRef<string>("");
+  const pipelinesRef = useRef<BarrelPipeline[]>([]);
+  const lastActivityRef = useRef<number>(performance.now());
+  const screensaverRef = useRef(makeScreensaverState());
+  const screensaverActiveRef = useRef(false);
 
   useEffect(() => {
     const videoCanvas = videoCanvasRef.current;
@@ -57,10 +81,17 @@ export default function CRTWindow() {
     const video = videoRef.current;
     if (!videoCanvas || !osCanvas) return;
 
+    // Precharge + decode les icones du bureau pendant le boot (~3.5s d'ecran BIOS),
+    // pour qu'aucun carre blanc n'apparaisse a l'ouverture du portfolio.
+    preloadIcons();
+
     let animId: number;
 
     const setup = () => {
       cancelAnimationFrame(animId);
+      // Libere les pipelines WebGL du setup precedent avant d'en recreer (evite la fuite au resize)
+      for (const p of pipelinesRef.current) p.dispose();
+      pipelinesRef.current = [];
       const dpr = window.devicePixelRatio || 1;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
@@ -89,6 +120,7 @@ export default function CRTWindow() {
       const pipeVideo = setupBarrelPipeline(videoCanvas, BARREL_STRENGTH, false);
       const pipeOS = setupBarrelPipeline(osCanvas, BARREL_STRENGTH, true);
       if (!pipeVideo || !pipeOS) return;
+      pipelinesRef.current = [pipeVideo, pipeOS];
       const { gl: glVideo, tex: texVideo, strengthLoc: strengthLocVideo } = pipeVideo;
       const { gl: glOS, tex: texOS, strengthLoc: strengthLocOS } = pipeOS;
 
@@ -118,9 +150,79 @@ export default function CRTWindow() {
           }
         }
 
+        // Power-on animation — l'écran s'allume comme un tube cathodique
+        const poStart = powerOnRef.current;
+        if (poStart !== null) {
+          const pt = performance.now() - poStart;
+          const flash = flashRef.current;
+          if (pt < POWER_ON_MS) {
+            const t = pt / POWER_ON_MS;
+            const ease = 1 - Math.pow(1 - t, 3);
+            const sy = Math.max(0.015, ease).toFixed(4);
+            const bright = (1 + Math.max(0, 1 - t * 1.6) * 2.5).toFixed(2);
+            videoCanvas.style.transform = `translate(-50%, -50%) scaleY(${sy})`;
+            osCanvas.style.transform    = `translate(-50%, -50%) scaleY(${sy})`;
+            videoCanvas.style.filter = `brightness(${bright})`;
+            osCanvas.style.filter    = `brightness(${bright})`;
+            if (flash) flash.style.opacity = `${Math.max(0, 0.7 - t * 1.4).toFixed(3)}`;
+          } else {
+            videoCanvas.style.transform = "translate(-50%, -50%)";
+            osCanvas.style.transform    = "translate(-50%, -50%)";
+            videoCanvas.style.filter = "";
+            osCanvas.style.filter    = "";
+            if (flash) flash.style.opacity = "0";
+            powerOnRef.current = null;
+          }
+        }
+
+        // Audio : volume synchronisé sur le slider, ambiance lancée après le boot
+        audio.setVolume(optionsRef.current.masterVolume);
+        if (audio.ready && currentWindowRef.current !== "boot" && quitAnimRef.current === null) {
+          audio.startAmbient();
+        }
+        const boot = bootRef.current;
+        if (currentWindowRef.current === "boot" && !boot.postPlayed && performance.now() - boot.start > POST_BEEP_AT) {
+          boot.postPlayed = true;
+          audio.post();
+        }
+
+        // Persistance des réglages (comparaison légère, toutes les 30 frames)
+        if (frameCount % 30 === 0) {
+          const o = optionsRef.current;
+          const state = {
+            options: { masterVolume: o.masterVolume, crtEffect: o.crtEffect, glow: o.glow, scanlines: o.scanlines },
+            lang: langRef.current,
+          };
+          const snapshot = JSON.stringify(state);
+          if (snapshot !== lastSavedRef.current) {
+            lastSavedRef.current = snapshot;
+            savePersisted(state);
+          }
+        }
+
+        // Pendant le boot l'écran reste noir : le fond n'apparaît qu'avec sam_OS
+        if (!isQuitAnim && !isQuitDone) {
+          const wantOpacity = currentWindowRef.current === "boot" ? "0" : "1";
+          if (videoCanvas.style.opacity !== wantOpacity) videoCanvas.style.opacity = wantOpacity;
+        }
+
+        // Ecran de veille : apres 30 s d'inactivite (hors boot), l'ecran s'eteint sur une horloge.
+        // On la dessine sur la couche VIDEO (plein ecran) pour tout couvrir, pas seulement la
+        // zone OS 4:3 ; la couche OS passe alors transparente.
+        const idle = !isQuitAnim && !isQuitDone
+          && currentWindowRef.current !== "boot"
+          && (performance.now() - lastActivityRef.current) > SCREENSAVER_MS;
+        screensaverActiveRef.current = idle;
+
         // video always render; retry play() if paused (mobile autoplay rejection)
         if (video && video.paused) video.play().catch(() => {});
-        renderVideoFrame(videoCanvas.width, videoCanvas.height, video, offscreenVideo);
+        if (idle) {
+          const vctx = offscreenVideo.getContext("2d");
+          if (vctx) drawScreensaver(vctx, offscreenVideo.width, offscreenVideo.height, screensaverRef.current, optionsRef.current.glow, optionsRef.current.scanlines);
+        } else {
+          screensaverRef.current.initialized = false; // re-centre l'horloge a la prochaine veille
+          renderVideoFrame(videoCanvas.width, videoCanvas.height, video, offscreenVideo);
+        }
         glVideo.bindTexture(glVideo.TEXTURE_2D, texVideo);
         glVideo.texImage2D(glVideo.TEXTURE_2D, 0, glVideo.RGBA, glVideo.RGBA, glVideo.UNSIGNED_BYTE, offscreenVideo);
         if (strengthLocVideo) glVideo.uniform1f(strengthLocVideo, strength);
@@ -128,9 +230,26 @@ export default function CRTWindow() {
 
         // OS — render and draw only when not quitting; hide instantly on quit
         if (!isQuitAnim && !isQuitDone) {
-          const hitboxes: HitBox[] = [];
-          renderOsFrame(osCanvas.width, osCanvas.height, isMobile, currentWindowRef.current, langRef.current, hitboxes, selectedMenuIndexRef.current, selectedOptionsIndexRef.current, optionsRef.current, offscreenOS, contactFormRef.current, frameCount, hoveredDesktopItemRef.current, selectedDesktopIndexRef.current);
-          hitboxesRef.current = hitboxes;
+          if (idle) {
+            // veille active : couche OS transparente (tout est dessine sur la couche video)
+            const octx = offscreenOS.getContext("2d");
+            if (octx) octx.clearRect(0, 0, offscreenOS.width, offscreenOS.height);
+            hitboxesRef.current = [];
+          } else {
+            const hitboxes: HitBox[] = [];
+            // Sync du champ contact focus : la source de verite est l'input DOM natif
+            const af = contactFormRef.current.activeField;
+            if (af) {
+              const el = af === "from" ? fromInputRef.current : af === "object" ? objectInputRef.current : messageInputRef.current;
+              if (el) {
+                contactFormRef.current[af] = el.value;
+                contactFormRef.current.caret = el.selectionStart ?? el.value.length;
+              }
+            }
+            renderOsFrame(osCanvas.width, osCanvas.height, isMobile, currentWindowRef.current, langRef.current, hitboxes, selectedMenuIndexRef.current, selectedOptionsIndexRef.current, optionsRef.current, offscreenOS, contactFormRef.current, frameCount, hoveredDesktopItemRef.current, selectedDesktopIndexRef.current, bootRef.current, !!video && video.readyState >= 2, selectedProjectIndexRef.current, openProjectIdRef.current);
+            hitboxesRef.current = hitboxes;
+            if (currentWindowRef.current === "boot" && bootRef.current.finished) navigate("main");
+          }
           glOS.bindTexture(glOS.TEXTURE_2D, texOS);
           glOS.texImage2D(glOS.TEXTURE_2D, 0, glOS.RGBA, glOS.RGBA, glOS.UNSIGNED_BYTE, offscreenOS);
           glOS.clear(glOS.COLOR_BUFFER_BIT);
@@ -177,58 +296,49 @@ export default function CRTWindow() {
       render();
     };
 
-    let loopStarted = false;
-    const startLoop = () => {
-      if (loopStarted) return;
-      loopStarted = true;
-      setReady(true);
-      video?.play().catch(() => {});
-      setup();
-    };
-    if (video && video.readyState >= 1) startLoop();
-    else if (video) {
-      video.addEventListener("canplay", startLoop, { once: true });
-      video.addEventListener("loadedmetadata", startLoop, { once: true });
-      setTimeout(startLoop, 1000);
-    } else startLoop();
+    // Démarrage immédiat : la séquence de boot masque le chargement de la vidéo,
+    // qui s'affichera dès qu'elle est prête (renderVideoFrame gère le fond noir).
+    setReady(true);
+    video?.play().catch(() => {});
+    const now = performance.now();
+    powerOnRef.current = now;
+    bootRef.current = { start: now + POWER_ON_MS, skipRequested: false, finished: false, postPlayed: false };
+    setup();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (quitAnimRef.current !== null) return; // block all input during/after quit
 
-      const form = contactFormRef.current;
+      // Ecran de veille actif : cette touche ne fait que reveiller, sans declencher d'action
+      if (screensaverActiveRef.current) { e.preventDefault(); return; }
 
-      if (form.activeField) {
-        const field = form.activeField;
-        const order: Array<"object" | "message"> = ["object", "message"];
-        if (e.key === "Backspace") {
-          form[field] = form[field].slice(0, -1);
-          e.preventDefault();
-        } else if (e.key === "Tab") {
-          form.activeField = order[(order.indexOf(field) + 1) % order.length];
-          e.preventDefault();
-        } else if (e.key === "Enter" && field !== "message") {
-          form.activeField = order[(order.indexOf(field) + 1) % order.length];
-        } else if (e.key === "Enter" && field === "message") {
-          form.message += "\n";
-        } else if (e.key === "Escape") {
-          form.activeField = null;
-          e.preventDefault();
-        } else if (e.key.length === 1) {
-          const maxLen = field === "object" ? 80 : 500;
-          if (form[field].length < maxLen) form[field] += e.key;
-        }
+      if (currentWindowRef.current === "boot") {
+        bootRef.current.skipRequested = true;
         return;
       }
 
+      // Un champ contact est focus (input/textarea DOM natif) : on laisse entierement
+      // le navigateur gerer la frappe (mobile, collage, accents, curseur, selection).
+      // La saisie est captee via onChange ; les touches speciales via handleFieldKey.
+      if (contactFormRef.current.activeField) return;
+
       const win = currentWindowRef.current;
 
-      const isUp    = e.key === "z" || e.key === "Z";
-      const isDown  = e.key === "s" || e.key === "S";
-      const isLeft  = e.key === "q" || e.key === "Q";
-      const isRight = e.key === "d" || e.key === "D";
+      // ZQSD (AZERTY) + WASD (QWERTY) + fleches directionnelles : navigation universelle
+      const isUp    = e.key === "z" || e.key === "Z" || e.key === "w" || e.key === "W" || e.key === "ArrowUp";
+      const isDown  = e.key === "s" || e.key === "S" || e.key === "ArrowDown";
+      const isLeft  = e.key === "q" || e.key === "Q" || e.key === "a" || e.key === "A" || e.key === "ArrowLeft";
+      const isRight = e.key === "d" || e.key === "D" || e.key === "ArrowRight";
 
       if (isUp || isDown || isLeft || isRight) {
         e.preventDefault();
+        if (win === "main" || win === "options" || win === "portfolio") audio.nav();
+
+        if (win === "projects" && openProjectIdRef.current === null && (isUp || isDown)) {
+          audio.nav();
+          const n = PROJECTS_SORTED.length;
+          const dir = isDown ? 1 : -1;
+          selectedProjectIndexRef.current = (selectedProjectIndexRef.current + dir + n) % n;
+        }
 
         if (win === "main" && (isUp || isDown)) {
           const dir = isDown ? 1 : -1;
@@ -263,12 +373,13 @@ export default function CRTWindow() {
         if (win === "main") {
           const actions = ["start", "options", "quit"] as const;
           const action = actions[selectedMenuIndexRef.current];
-          if (action === "start")   navigate("portfolio");
-          if (action === "options") navigate("options");
-          if (action === "quit")    quitAnimRef.current = performance.now();
+          if (action === "start")   { audio.confirm(); navigate("portfolio"); }
+          if (action === "options") { audio.confirm(); navigate("options"); }
+          if (action === "quit")    { audio.powerDown(); audio.stopAmbient(); quitAnimRef.current = performance.now(); }
         }
 
         if (win === "options") {
+          audio.confirm();
           const row = selectedOptionsIndexRef.current;
           const o = optionsRef.current;
           if (row === 1) o.glow      = !o.glow;
@@ -286,20 +397,47 @@ export default function CRTWindow() {
 
         if (win === "portfolio") {
           const items: WindowName[] = ["readme", "diplomes", "projects", "contacter"];
+          audio.confirm();
+          selectedProjectIndexRef.current = 0;
+          openProjectIdRef.current = null;
           navigate(items[selectedDesktopIndexRef.current]);
+        }
+
+        if (win === "projects" && openProjectIdRef.current === null) {
+          audio.confirm();
+          openProjectIdRef.current = PROJECTS_SORTED[selectedProjectIndexRef.current]?.id ?? null;
         }
       }
 
       if (e.key === "Escape") {
         e.preventDefault();
-        if (win === "options")  navigate("main");
-        if (win === "portfolio") navigate("main");
-        if (win === "readme" || win === "diplomes" || win === "projects" || win === "contacter") {
+        if (win === "options" || win === "portfolio") {
+          audio.back();
+          navigate("main");
+        } else if (win === "projects" && openProjectIdRef.current !== null) {
+          // fiche ouverte -> retour a la liste
+          audio.back();
+          openProjectIdRef.current = null;
+        } else if (win === "readme" || win === "diplomes" || win === "projects" || win === "contacter") {
+          audio.back();
           navigate("portfolio");
         }
       }
     };
     window.addEventListener("keydown", handleKeyDown);
+
+    // L'AudioContext ne peut être créé qu'après un geste utilisateur (autoplay policy)
+    const initAudio = () => audio.init();
+    window.addEventListener("pointerdown", initAudio);
+    window.addEventListener("keydown", initAudio);
+
+    // Toute activite reinitialise le compteur d'inactivite (sortie de veille au frame suivant)
+    const markActivity = () => { lastActivityRef.current = performance.now(); };
+    window.addEventListener("pointermove", markActivity, { passive: true });
+    window.addEventListener("pointerdown", markActivity, { passive: true });
+    window.addEventListener("keydown", markActivity);
+    window.addEventListener("wheel", markActivity, { passive: true });
+    window.addEventListener("touchstart", markActivity, { passive: true });
 
     let resizeTimer: ReturnType<typeof setTimeout>;
     const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(setup, 150); };
@@ -307,14 +445,109 @@ export default function CRTWindow() {
     return () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", handleKeyDown);
-clearTimeout(resizeTimer);
+      window.removeEventListener("pointerdown", initAudio);
+      window.removeEventListener("keydown", initAudio);
+      window.removeEventListener("pointermove", markActivity);
+      window.removeEventListener("pointerdown", markActivity);
+      window.removeEventListener("keydown", markActivity);
+      window.removeEventListener("wheel", markActivity);
+      window.removeEventListener("touchstart", markActivity);
+      clearTimeout(resizeTimer);
       cancelAnimationFrame(animId);
+      for (const p of pipelinesRef.current) p.dispose();
+      pipelinesRef.current = [];
     };
   }, []);
 
   const navigate = (to: WindowName) => {
     currentWindowRef.current = to;
     setCurrentWindow(to);
+  };
+
+  // ── Formulaire de contact (inputs DOM natifs pilotant le rendu canvas) ──────────
+  const elForField = (field: ContactField): HTMLInputElement | HTMLTextAreaElement | null =>
+    field === "from" ? fromInputRef.current : field === "object" ? objectInputRef.current : messageInputRef.current;
+
+  const focusContactField = (field: ContactField) => {
+    const el = elForField(field);
+    if (!el) return;
+    el.focus();
+    const len = el.value.length;
+    try { el.setSelectionRange(len, len); } catch { /* type email n'autorise pas selectionRange sur certains navigateurs */ }
+    const f = contactFormRef.current;
+    f.activeField = field;
+    f.caret = len;
+  };
+
+  const blurContact = () => {
+    contactFormRef.current.activeField = null;
+    fromInputRef.current?.blur();
+    objectInputRef.current?.blur();
+    messageInputRef.current?.blur();
+  };
+
+  const resetContact = () => {
+    const f = contactFormRef.current;
+    f.from = ""; f.object = ""; f.message = ""; f.caret = 0;
+    f.error = null; f.sentAt = null; f.copied = false; f.activeField = null;
+    if (fromInputRef.current) fromInputRef.current.value = "";
+    if (objectInputRef.current) objectInputRef.current.value = "";
+    if (messageInputRef.current) messageInputRef.current.value = "";
+  };
+
+  const sendContact = () => {
+    const f = contactFormRef.current;
+    if (!isEmailValid(f.from))  { f.error = "err_email";   focusContactField("from");    return; }
+    if (!f.message.trim())      { f.error = "err_message"; focusContactField("message"); return; }
+    f.error = null;
+    const subject = f.object.trim() || "Contact via sam_OS";
+    const body = `De: ${f.from.trim()}\n\n${f.message}`;
+    // Anchor cliqué plutôt que location.href : ouvre le client mail sans naviguer/bloquer la page
+    const a = document.createElement("a");
+    a.href = `mailto:${CONTACT_TO}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    f.sentAt = performance.now();
+    blurContact();
+  };
+
+  const copyContactAddr = () => {
+    navigator.clipboard?.writeText(CONTACT_TO).then(() => { contactFormRef.current.copied = true; }).catch(() => {});
+  };
+
+  const handleFieldChange = (field: ContactField, el: HTMLInputElement | HTMLTextAreaElement) => {
+    const f = contactFormRef.current;
+    f[field] = el.value;
+    f.caret = el.selectionStart ?? el.value.length;
+    f.error = null;
+    audio.type();
+  };
+
+  const handleFieldKey = (e: React.KeyboardEvent, field: ContactField) => {
+    const order: ContactField[] = ["from", "object", "message"];
+    if (e.key === "Escape") {
+      e.preventDefault();
+      blurContact();
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      const dir = e.shiftKey ? -1 : 1;
+      focusContactField(order[(order.indexOf(field) + dir + order.length) % order.length]);
+    } else if (e.key === "Enter" && field !== "message") {
+      e.preventDefault();
+      focusContactField(order[order.indexOf(field) + 1]);
+    }
+  };
+
+  const handleFieldBlur = () => {
+    // ne vide activeField que si le focus a quitte tous nos champs (pas un passage inter-champ)
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (a !== fromInputRef.current && a !== objectInputRef.current && a !== messageInputRef.current) {
+        contactFormRef.current.activeField = null;
+      }
+    }, 0);
   };
 
   const getCoords = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -337,6 +570,8 @@ clearTimeout(resizeTimer);
 
   const onMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (quitAnimRef.current !== null) return;
+    if (screensaverActiveRef.current) return; // reveil : ne pas demarrer de drag
+    if (currentWindowRef.current === "boot") { bootRef.current.skipRequested = true; return; }
     const { x, y } = getCoords(e);
     const hb = findHitBox(x, y, hitboxesRef.current, ["opt:row:"]);
     if (hb?.sliderMax !== undefined) { draggingSliderRef.current = hb; applySliderValue(hb, x); }
@@ -346,21 +581,48 @@ clearTimeout(resizeTimer);
 
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (quitAnimRef.current !== null) return;
+    if (screensaverActiveRef.current) return; // le clic de reveil ne declenche aucune action
+    if (currentWindowRef.current === "boot") { bootRef.current.skipRequested = true; return; }
     const { x, y } = getCoords(e);
     const hb = findHitBox(x, y, hitboxesRef.current, ["opt:row:"]);
     if (!hb || hb.sliderMax !== undefined) return;
 
-    if (hb.action === "quit") { quitAnimRef.current = performance.now(); return; }
+    if (hb.action === "quit") { audio.powerDown(); audio.stopAmbient(); quitAnimRef.current = performance.now(); return; }
+
+    audio.confirm();
+
+    // projects window actions
+    if (hb.action.startsWith("project:open:")) {
+      openProjectIdRef.current = hb.action.slice("project:open:".length);
+      return;
+    }
+    if (hb.action === "project:back") {
+      audio.back();
+      openProjectIdRef.current = null;
+      return;
+    }
+    if (hb.action.startsWith("project:link:")) {
+      const url = decodeURIComponent(hb.action.split(":").slice(3).join(":"));
+      window.open(url, "_blank", "noopener");
+      return;
+    }
 
     // contact subwindow actions
-    if (hb.action === "contact:focus:object")  contactFormRef.current.activeField = "object";
-    if (hb.action === "contact:focus:message") contactFormRef.current.activeField = "message";
-    if (hb.action === "contact:send") {
-      const form = contactFormRef.current;
-      if (form.message) {
-        const mailto = `mailto:${CONTACT_TO}?subject=${encodeURIComponent(form.object)}&body=${encodeURIComponent(form.message)}`;
-        window.open(mailto);
-      }
+    if (hb.action.startsWith("contact:focus:")) {
+      focusContactField(hb.action.slice("contact:focus:".length) as ContactField);
+      return;
+    }
+    if (hb.action === "contact:send")  { sendContact();     return; }
+    if (hb.action === "contact:copy")  { copyContactAddr(); return; }
+    if (hb.action === "contact:reset") { resetContact();    return; }
+
+    // fermeture d'une sous-fenetre / du portfolio : on relache le clavier mobile eventuel
+    // et on reinitialise l'etat de la fenetre projets (a la reouverture on retombe sur la liste,
+    // pas sur la derniere fiche ouverte).
+    if (hb.action === "close:subwindow" || hb.action === "close_portfolio") {
+      blurContact();
+      openProjectIdRef.current = null;
+      selectedProjectIndexRef.current = 0;
     }
 
     handleClick(hb, optionsRef, navigate, cycleLang);
@@ -368,13 +630,31 @@ clearTimeout(resizeTimer);
 
   const onMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (quitAnimRef.current !== null) return;
+    if (screensaverActiveRef.current) return; // le mouvement de reveil ne declenche pas de survol
     const { x, y } = getCoords(e);
     if (draggingSliderRef.current) { applySliderValue(draggingSliderRef.current, x); return; }
     const hb = findHitBox(x, y, hitboxesRef.current);
     if (hb) {
+      if (lastHoverActionRef.current !== hb.action) {
+        lastHoverActionRef.current = hb.action;
+        audio.nav();
+      }
       handleHover(hb, selectedMenuIndexRef, selectedOptionsIndexRef);
-      hoveredDesktopItemRef.current = hb.action.startsWith("open:") ? hb.action : null;
+      // Le survol d'une icone du bureau DEPLACE la selection unique (pas un 2e surlignage).
+      // Ainsi on n'a jamais deux icones actives, et le clavier reprend depuis la souris.
+      const isDesktopIcon = hb.action.startsWith("open:");
+      hoveredDesktopItemRef.current = isDesktopIcon ? hb.action : null;
+      if (isDesktopIcon) {
+        const idx = DESKTOP_ITEMS.findIndex(it => it.action === hb.action);
+        if (idx >= 0) selectedDesktopIndexRef.current = idx;
+      }
+      if (hb.action.startsWith("project:open:")) {
+        const id = hb.action.slice("project:open:".length);
+        const idx = PROJECTS_SORTED.findIndex(p => p.id === id);
+        if (idx >= 0) selectedProjectIndexRef.current = idx;
+      }
     } else {
+      lastHoverActionRef.current = null;
       hoveredDesktopItemRef.current = null;
     }
   };
@@ -386,6 +666,53 @@ clearTimeout(resizeTimer);
       <canvas ref={osCanvasRef} onMouseDown={onMouseDown} onMouseUp={onMouseUp} onMouseLeave={onMouseUp} onClick={onClick} onMouseMove={onMouseMove}
         style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", opacity: ready ? 1 : 0, transition: "opacity 0.3s ease", cursor: "pointer" }} />
       <div ref={flashRef} style={{ position: "absolute", top: "50%", left: 0, width: "100%", height: "300px", transform: "translateY(-50%)", background: "radial-gradient(ellipse 70% 100% at center, rgba(255,255,255,0.95) 0%, rgba(180,220,255,0.6) 35%, transparent 75%)", opacity: 0, pointerEvents: "none" }} />
+
+      {/*
+        Champs de saisie natifs, invisibles mais focusables. Ils captent le clavier
+        (y compris mobile), le collage, les accents, le curseur et la selection ; leur
+        valeur pilote le rendu du formulaire sur le canvas. On les focus par programme
+        depuis le clic canvas (geste utilisateur -> ouvre le clavier mobile).
+        pointerEvents:none pour que le canvas recoive les clics ; fontSize>=16 anti-zoom iOS.
+      */}
+      <input
+        ref={fromInputRef} type="email" inputMode="email" maxLength={120} tabIndex={-1}
+        autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+        onChange={e => handleFieldChange("from", e.target)}
+        onKeyDown={e => handleFieldKey(e, "from")} onBlur={handleFieldBlur}
+        style={{ ...HIDDEN_FIELD_STYLE, top: "40%" }}
+      />
+      <input
+        ref={objectInputRef} type="text" maxLength={120} tabIndex={-1}
+        autoComplete="off" autoCorrect="off" autoCapitalize="sentences" spellCheck={false}
+        onChange={e => handleFieldChange("object", e.target)}
+        onKeyDown={e => handleFieldKey(e, "object")} onBlur={handleFieldBlur}
+        style={{ ...HIDDEN_FIELD_STYLE, top: "47%" }}
+      />
+      <textarea
+        ref={messageInputRef} maxLength={MAX_MESSAGE} tabIndex={-1}
+        autoComplete="off" autoCorrect="off" autoCapitalize="sentences" spellCheck={false}
+        onChange={e => handleFieldChange("message", e.target)}
+        onKeyDown={e => handleFieldKey(e, "message")} onBlur={handleFieldBlur}
+        style={{ ...HIDDEN_FIELD_STYLE, top: "58%", height: "20%", resize: "none" }}
+      />
     </div>
   );
 }
+
+const HIDDEN_FIELD_STYLE: React.CSSProperties = {
+  position: "absolute",
+  left: "20%",
+  width: "60%",
+  height: "1.6rem",
+  opacity: 0,
+  pointerEvents: "none",
+  background: "transparent",
+  color: "transparent",
+  caretColor: "transparent",
+  border: 0,
+  outline: 0,
+  padding: 0,
+  margin: 0,
+  fontSize: 16,
+  zIndex: 5,
+};

@@ -11,6 +11,7 @@ export type WindowFrameConfig = {
   closeAction: string | null;
   versionText: string | null;
   mobileFactor?: number;
+  bgFill?: string; // fond optionnel, remplit exactement l'interieur de la bordure arrondie
 };
 
 export function drawWindowFrame(
@@ -19,7 +20,7 @@ export function drawWindowFrame(
   hitboxes: HitBox[],
   color: string,
 ): FrameLayout {
-  const { x, y, width, height, title, closeAction, versionText, mobileFactor = 1 } = config;
+  const { x, y, width, height, title, closeAction, versionText, mobileFactor = 1, bgFill } = config;
 
   const lineW = Math.max(1.5, Math.round(width * 0.005 * mobileFactor));
   const fontSize = Math.round(width * 0.02 * mobileFactor);
@@ -27,15 +28,21 @@ export function drawWindowFrame(
   const padX = Math.round(width * 0.008);
   const radius = Math.round(width * 0.018);
 
-  // Border
+  // Border (+ fond optionnel epousant exactement le meme trace arrondi)
+  drawRoundedRect(ctx, x + margin, y + margin, width - margin * 2, height - margin * 2, radius);
+  if (bgFill) {
+    ctx.fillStyle = bgFill;
+    ctx.fill();
+  }
   ctx.strokeStyle = color;
   ctx.lineWidth = lineW;
-  drawRoundedRect(ctx, x + margin, y + margin, width - margin * 2, height - margin * 2, radius);
   ctx.stroke();
 
-  // title (top-left)
-  const titleX = x + margin + Math.round(width * 0.025);
-  drawTextOnBorder(ctx, title, titleX, y + margin, fontSize, padX, color, "left", true);
+  // title (top-left) — un titre vide n'affiche rien (bordure pleine, pas de trou)
+  if (title) {
+    const titleX = x + margin + Math.round(width * 0.025);
+    drawTextOnBorder(ctx, title, titleX, y + margin, fontSize, padX, color, "left", true);
+  }
 
   // close "x" (top-right)
   if (closeAction !== null) {

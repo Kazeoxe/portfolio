@@ -7,3 +7,5 @@ export const UI_BG_FILTER = "rgba(0, 0, 0, 0.85)";
 export const FONT_SIZE= 0.016;
 export const FONT_SIZE_MOBILE = 0.038;//ismobile readme have a custom font size base on this
 export const CONTACT_TO = "lunion.sam@gmail.com";
+export const OS_VERSION = "v0.13c";
+export const DEFAULT_VOLUME = 40;
