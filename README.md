@@ -1,4 +1,4 @@
-
+![og](public/og.png)
 
 ## Comment ça marche
 
