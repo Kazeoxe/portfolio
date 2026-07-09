@@ -27,7 +27,7 @@ export const EXPERIENCES: Experience[] = [
     period: "2026",
     type: "freelance",
     stack: ["Electron", "React", "TypeScript", "SQLite", "DDD"],
-    images: [], // captures a fausses donnees a venir
+    images: ["/exp/free_med-pc_1.png", "/exp/free_med-pc_2.png", "/exp/free_med-pc_3.png"], 
     desc: {
       fr: "Application desktop de gestion de cabinet medical, concue et livree en autonomie complete, du cadrage au deploiement. Architecture local-first, donnees chiffrees, generation de PDF, agenda.",
       en: "Desktop app for managing a medical practice, designed and shipped end to end on my own, from scoping to deployment. Local-first architecture, encrypted data, PDF generation, scheduling.",
@@ -42,7 +42,7 @@ export const EXPERIENCES: Experience[] = [
     type: "CDI",
     stack: ["React", "Next.js", "Node.js", "MongoDB"],
     images: [],
-    confidential: true, // outils metiers internes : pas de visuel diffusable
+    confidential: true, 
     desc: {
       fr: "Developpement et optimisation d'outils metiers pour une solution SaaS. Conception d'un module de data-visualisation de bout en bout (front + API) : agregation cote base, indexation et pagination pour rester fluide sur de gros volumes.",
       en: "Built and optimized business tools for a SaaS product. Designed a data-visualization module end to end (front + API): database-side aggregation, indexing and pagination to stay smooth on large datasets.",
