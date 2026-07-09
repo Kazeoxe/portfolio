@@ -1,4 +1,4 @@
-export type WindowName = "boot" | "main" | "portfolio" | "options" | "readme" | "diplomes" | "projects" | "contacter";
+export type WindowName = "boot" | "main" | "portfolio" | "options" | "readme" | "diplomes" | "projects" | "contacter" | "experience";
 
 export type HitBox = {
   x: number;

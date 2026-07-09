@@ -40,9 +40,11 @@ const T: Record<LangKey, Record<string, string>> = {
     "contact": "contacter",
 
     // README content
-    "readme_text": "Salut, moi c'est Sam, developpeur full stack en region parisienne.\n\nPres de 4 ans d'experience sur des produits web de bout en bout : React, Next.js et TypeScript cote front, Node.js, PostgreSQL et MongoDB cote back, Docker et AWS pour le deploiement.\n\nDernier projet en date : une application de gestion de cabinet medical, concue et livree en autonomie complete.\n\nEn recherche de CDI, disponible des maintenant.",
+    "readme_text": "Salut, moi c'est Samuel, developpeur full stack en region parisienne.\n\nBientot 4 ans a construire des produits web de bout en bout, du cadrage jusqu'au deploiement. Front : React, Next.js, TypeScript. Back : Node.js, Python, PostgreSQL, MongoDB. Docker et AWS pour la prod.\n\nJ'aime les projets ou l'architecture compte autant que le detail qui rend l'outil agreable a utiliser. A cote : vision par ordinateur (YOLOv8) et 3D.\n\nEn recherche de CDI, disponible des maintenant.",
     "download_cv": "[ telecharger CV.pdf ]",
     "back_list": "< retour",
+    "exp_confidential": "// projet confidentiel",
+    "exp_soon": "// captures a venir",
 
     // Diploma
     "formation": "FORMATION",
@@ -97,9 +99,11 @@ const T: Record<LangKey, Record<string, string>> = {
     "projects": "projects",
     "contact": "contact",
 
-    "readme_text": "Hi, I'm Sam, a full stack developer based in the Paris area.\n\nAlmost 4 years of experience building web products end to end: React, Next.js and TypeScript on the front, Node.js, PostgreSQL and MongoDB on the back, Docker and AWS for deployment.\n\nLatest project: a medical practice management app, designed and delivered fully on my own.\n\nLooking for a full-time position, available now.",
+    "readme_text": "Hi, I'm Samuel, a full stack developer based in the Paris area.\n\nNearly 4 years building web products end to end, from framing to deployment. Front: React, Next.js, TypeScript. Back: Node.js, Python, PostgreSQL, MongoDB. Docker and AWS for shipping.\n\nI like projects where the architecture matters as much as the detail that makes a tool nice to use. On the side: computer vision (YOLOv8) and 3D.\n\nLooking for a full-time position, available now.",
     "download_cv": "[ download CV.pdf ]",
     "back_list": "< back",
+    "exp_confidential": "// confidential project",
+    "exp_soon": "// screenshots soon",
 
     "formation": "EDUCATION",
 
@@ -151,9 +155,11 @@ const T: Record<LangKey, Record<string, string>> = {
     "projects": "proyectos",
     "contact": "contactar",
 
-    "readme_text": "Hola, soy Sam, desarrollador full stack en la region de Paris.\n\nCasi 4 anos de experiencia construyendo productos web de principio a fin: React, Next.js y TypeScript en el front, Node.js, PostgreSQL y MongoDB en el back, Docker y AWS para el despliegue.\n\nUltimo proyecto: una aplicacion de gestion de consultorio medico, disenada y entregada de forma autonoma.\n\nEn busqueda de un puesto fijo, disponible desde ya.",
+    "readme_text": "Hola, soy Samuel, desarrollador full stack en la region de Paris.\n\nCasi 4 anos construyendo productos web de principio a fin, del encuadre al despliegue. Front: React, Next.js, TypeScript. Back: Node.js, Python, PostgreSQL, MongoDB. Docker y AWS para la produccion.\n\nMe gustan los proyectos donde la arquitectura importa tanto como el detalle que hace agradable usar la herramienta. Ademas: vision por computador (YOLOv8) y 3D.\n\nEn busqueda de un puesto fijo, disponible desde ya.",
     "download_cv": "[ descargar CV.pdf ]",
     "back_list": "< volver",
+    "exp_confidential": "// proyecto confidencial",
+    "exp_soon": "// capturas proximamente",
 
     "formation": "FORMACION",
 

@@ -10,6 +10,7 @@ import { drawReadmeContent } from "./drawReadmeContent";
 import { drawDiplomeContent } from "./drawDiplomeContent";
 import { drawProjectsContent } from "./drawProjectsContent";
 import { drawContacterContent, type ContactForm } from "./drawContacterContent";
+import { drawExperienceContent } from "./drawExperienceContent";
 
 function computeFrameRect(w: number, h: number, isMobile: boolean): { x: number; y: number; w: number; h: number } {
   if (isMobile) return { x: 0, y: 0, w, h };
@@ -51,6 +52,10 @@ export function renderOsFrame(
   videoReady?: boolean,
   selectedProjectIndex?: number,
   openProjectId?: string | null,
+  selectedExperienceIndex?: number,
+  openExperienceId?: string | null,
+  experienceImageIndex?: number,
+  experienceReveal?: number,
 ): HTMLCanvasElement {
   const c = offscreenCanvas || document.createElement("canvas");
   c.width = w;
@@ -98,6 +103,8 @@ export function renderOsFrame(
       drawDiplomeContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, lang);
     } else if (currentWindow === "projects") {
       drawProjectsContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, lang, selectedProjectIndex ?? 0, openProjectId ?? null);
+    } else if (currentWindow === "experience") {
+      drawExperienceContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, lang, selectedExperienceIndex ?? 0, openExperienceId ?? null, experienceImageIndex ?? 0, experienceReveal ?? 1);
     } else if (currentWindow === "contacter") {
       const form: ContactForm = contactForm ?? { from: "", object: "", message: "", activeField: null, caret: 0, error: null, sentAt: null, copied: false };
       drawContacterContent(ctx, osLayout, hitboxes, mobileFactor, isMobile, form, frameCount ?? 0, lang);

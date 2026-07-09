@@ -17,7 +17,11 @@ import type { BootState } from "../crt/canvas/drawBootContent";
 import { audio } from "../crt/audio/audioEngine";
 import { loadPersisted, savePersisted } from "../crt/storage";
 import { PROJECTS_SORTED } from "../crt/data/projects";
+import { EXPERIENCES, ALL_EXPERIENCE_IMAGES } from "../crt/data/experiences";
+import { preloadDitherImages } from "../crt/canvas/ditherImage";
 import { drawScreensaver, makeScreensaverState } from "../crt/canvas/drawScreensaver";
+
+const EXP_REVEAL_MS = 650; // duree de la revelation par balayage d'une capture
 
 const QUIT_SQUISH_MS  = 350;
 const QUIT_COLLAPSE_MS = 180;
@@ -62,6 +66,10 @@ export default function CRTWindow() {
   const selectedDesktopIndexRef = useRef(0);
   const selectedProjectIndexRef = useRef(0);
   const openProjectIdRef = useRef<string | null>(null);
+  const selectedExperienceIndexRef = useRef(0);
+  const openExperienceIdRef = useRef<string | null>(null);
+  const experienceImageIndexRef = useRef(0);
+  const experienceRevealStartRef = useRef(0);
   const flashRef    = useRef<HTMLDivElement>(null);
   // null = normal  |  >0 = animating (performance.now() start)  |  -1 = done
   const quitAnimRef = useRef<number | null>(null);
@@ -84,6 +92,8 @@ export default function CRTWindow() {
     // Precharge + decode les icones du bureau pendant le boot (~3.5s d'ecran BIOS),
     // pour qu'aucun carre blanc n'apparaisse a l'ouverture du portfolio.
     preloadIcons();
+    // Precharge + decode les captures d'experiences (le filtre "ecran retro" est ensuite cache).
+    preloadDitherImages(ALL_EXPERIENCE_IMAGES);
 
     let animId: number;
 
@@ -246,7 +256,8 @@ export default function CRTWindow() {
                 contactFormRef.current.caret = el.selectionStart ?? el.value.length;
               }
             }
-            renderOsFrame(osCanvas.width, osCanvas.height, isMobile, currentWindowRef.current, langRef.current, hitboxes, selectedMenuIndexRef.current, selectedOptionsIndexRef.current, optionsRef.current, offscreenOS, contactFormRef.current, frameCount, hoveredDesktopItemRef.current, selectedDesktopIndexRef.current, bootRef.current, !!video && video.readyState >= 2, selectedProjectIndexRef.current, openProjectIdRef.current);
+            const expReveal = Math.max(0, Math.min(1, (performance.now() - experienceRevealStartRef.current) / EXP_REVEAL_MS));
+            renderOsFrame(osCanvas.width, osCanvas.height, isMobile, currentWindowRef.current, langRef.current, hitboxes, selectedMenuIndexRef.current, selectedOptionsIndexRef.current, optionsRef.current, offscreenOS, contactFormRef.current, frameCount, hoveredDesktopItemRef.current, selectedDesktopIndexRef.current, bootRef.current, !!video && video.readyState >= 2, selectedProjectIndexRef.current, openProjectIdRef.current, selectedExperienceIndexRef.current, openExperienceIdRef.current, experienceImageIndexRef.current, expReveal);
             hitboxesRef.current = hitboxes;
             if (currentWindowRef.current === "boot" && bootRef.current.finished) navigate("main");
           }
@@ -340,6 +351,25 @@ export default function CRTWindow() {
           selectedProjectIndexRef.current = (selectedProjectIndexRef.current + dir + n) % n;
         }
 
+        if (win === "experience") {
+          if (openExperienceIdRef.current === null && (isUp || isDown)) {
+            audio.nav();
+            const n = EXPERIENCES.length;
+            const dir = isDown ? 1 : -1;
+            selectedExperienceIndexRef.current = (selectedExperienceIndexRef.current + dir + n) % n;
+          } else if (openExperienceIdRef.current !== null && (isLeft || isRight)) {
+            // fiche ouverte : les fleches changent de capture
+            const exp = EXPERIENCES.find(x => x.id === openExperienceIdRef.current);
+            const n = exp?.images.length ?? 0;
+            if (n > 1) {
+              audio.nav();
+              const dir = isRight ? 1 : -1;
+              experienceImageIndexRef.current = (experienceImageIndexRef.current + dir + n) % n;
+              experienceRevealStartRef.current = performance.now();
+            }
+          }
+        }
+
         if (win === "main" && (isUp || isDown)) {
           const dir = isDown ? 1 : -1;
           selectedMenuIndexRef.current = (selectedMenuIndexRef.current + dir + 3) % 3;
@@ -396,16 +426,26 @@ export default function CRTWindow() {
         }
 
         if (win === "portfolio") {
-          const items: WindowName[] = ["readme", "diplomes", "projects", "contacter"];
+          const items: WindowName[] = ["readme", "diplomes", "experience", "projects", "contacter"];
           audio.confirm();
           selectedProjectIndexRef.current = 0;
           openProjectIdRef.current = null;
+          selectedExperienceIndexRef.current = 0;
+          openExperienceIdRef.current = null;
+          experienceImageIndexRef.current = 0;
           navigate(items[selectedDesktopIndexRef.current]);
         }
 
         if (win === "projects" && openProjectIdRef.current === null) {
           audio.confirm();
           openProjectIdRef.current = PROJECTS_SORTED[selectedProjectIndexRef.current]?.id ?? null;
+        }
+
+        if (win === "experience" && openExperienceIdRef.current === null) {
+          audio.confirm();
+          openExperienceIdRef.current = EXPERIENCES[selectedExperienceIndexRef.current]?.id ?? null;
+          experienceImageIndexRef.current = 0;
+          experienceRevealStartRef.current = performance.now();
         }
       }
 
@@ -418,7 +458,10 @@ export default function CRTWindow() {
           // fiche ouverte -> retour a la liste
           audio.back();
           openProjectIdRef.current = null;
-        } else if (win === "readme" || win === "diplomes" || win === "projects" || win === "contacter") {
+        } else if (win === "experience" && openExperienceIdRef.current !== null) {
+          audio.back();
+          openExperienceIdRef.current = null;
+        } else if (win === "readme" || win === "diplomes" || win === "projects" || win === "experience" || win === "contacter") {
           audio.back();
           navigate("portfolio");
         }
@@ -607,6 +650,29 @@ export default function CRTWindow() {
       return;
     }
 
+    // experience window actions
+    if (hb.action.startsWith("exp:open:")) {
+      openExperienceIdRef.current = hb.action.slice("exp:open:".length);
+      experienceImageIndexRef.current = 0;
+      experienceRevealStartRef.current = performance.now();
+      return;
+    }
+    if (hb.action === "exp:back") {
+      audio.back();
+      openExperienceIdRef.current = null;
+      return;
+    }
+    if (hb.action === "exp:img:prev" || hb.action === "exp:img:next") {
+      const exp = EXPERIENCES.find(x => x.id === openExperienceIdRef.current);
+      const n = exp?.images.length ?? 0;
+      if (n > 1) {
+        const dir = hb.action === "exp:img:next" ? 1 : -1;
+        experienceImageIndexRef.current = (experienceImageIndexRef.current + dir + n) % n;
+        experienceRevealStartRef.current = performance.now();
+      }
+      return;
+    }
+
     // contact subwindow actions
     if (hb.action.startsWith("contact:focus:")) {
       focusContactField(hb.action.slice("contact:focus:".length) as ContactField);
@@ -623,6 +689,9 @@ export default function CRTWindow() {
       blurContact();
       openProjectIdRef.current = null;
       selectedProjectIndexRef.current = 0;
+      openExperienceIdRef.current = null;
+      selectedExperienceIndexRef.current = 0;
+      experienceImageIndexRef.current = 0;
     }
 
     handleClick(hb, optionsRef, navigate, cycleLang);

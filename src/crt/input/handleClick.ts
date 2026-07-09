@@ -16,10 +16,11 @@ export function handleClick(
   if (hb.action === "close_portfolio") navigate("main");
 
   // Navigation — desktop executables
-  if (hb.action === "open:readme")    navigate("readme");
+  if (hb.action === "open:readme")     navigate("readme");
   if (hb.action === "open:diplomes")   navigate("diplomes");
-  if (hb.action === "open:projects")  navigate("projects");
-  if (hb.action === "open:contacter") navigate("contacter");
+  if (hb.action === "open:experience") navigate("experience");
+  if (hb.action === "open:projects")   navigate("projects");
+  if (hb.action === "open:contacter")  navigate("contacter");
 
   // Navigation — sub-window close → back to portfolio
   if (hb.action === "close:subwindow") navigate("portfolio");

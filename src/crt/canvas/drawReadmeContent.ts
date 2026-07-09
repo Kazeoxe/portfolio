@@ -27,7 +27,7 @@ export function drawReadmeContent(
   const baseFs = Math.round(pw * (isMobile ? FONT_SIZE_MOBILE * 0.8 : FONT_SIZE));
   const textX  = contentX + Math.round(contentWidth * 0.03);
 
-  drawWrappedText(ctx, t("readme_text", lang), textX, contentY + baseFs * 3, contentWidth - Math.round(contentWidth * 0.06), baseFs * 1.9, baseFs, color);
+  drawWrappedText(ctx, t("readme_text", lang), textX, contentY + baseFs * 2.4, contentWidth - Math.round(contentWidth * 0.06), baseFs * 1.75, baseFs, color);
 
   const btnText = t("download_cv", lang);
   ctx.font = `${baseFs}px "Press Start 2P", monospace`;

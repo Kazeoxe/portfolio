@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" stroke="#000000" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+  <!-- experience.job — mallette -->
+  <rect x="7" y="16" width="34" height="23" rx="2" />
+  <path d="M18 16 V12 H30 V16" />
+  <path d="M7 26 H41" />
+</svg>
